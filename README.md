@@ -1,0 +1,228 @@
+# Appon HTTP sorğuları API
+
+[Azərbaycanca](README.md) · [English](README.en.md) · [Русский](README.ru.md)
+
+İstənilən saytın ünvanına sorğunu Appon üzərindən göndərin və hədəfin cavabını alın: status kodu, başlıqlar və gövdə. Ölkə seçə, rezidensial IP və ya brauzerdə yükləmə istifadə edə bilərsiniz.
+
+> Bu sənəd müştəri API-sinin açıq versiyasıdır.
+
+**Baza ünvanı:** `https://appon.az/api/http-requests`
+
+## Sürətli başlanğıc
+
+1. Panelin “API” bölməsindən API açarı yaradın və ya mövcud açarınızdan istifadə edin.
+
+2. Aşağıdakı endpoint-ə POST göndərin: gövdədə url, istəyə görə country və başqa parametrlər olsun.
+
+Panelin “HTTP sorğuları” səhifəsində sorğuları kod yazmadan canlı yoxlaya bilərsiniz.
+
+## API sənədləri
+
+Aşağıdakı endpoint, başlıqlar və JSON gövdə ilə HTTP POST sorğusu göndərin. Sorğu sinxron işləyir: cavab hədəf cavab verəndən sonra qaytarılır.
+
+```http
+POST https://appon.az/api/http-requests
+Authorization: Bearer <API_KEY>
+Content-Type: application/json
+Accept: application/json
+```
+
+Hər sorğuda Authorization başlığında API açarınız olmalıdır. Açar olmasa 401, aktiv deyilsə və ya müddəti bitibsə 403 qaytarılır.
+
+### Sorğu nümunəsi
+
+```json
+{
+  "url": "https://example.com/api/items",
+  "method": "GET",
+  "headers": { "Accept": "application/json" },
+  "country": "US"
+}
+```
+
+### Parametrlər
+
+| Parametr | Tip | Standart | Təsvir |
+|---|---|---|---|
+| `url` | `string` | məcburi | Hədəf ünvan (http və ya https). İctimai ünvana işarə etməlidir, 2048 simvola qədər. |
+| `method` | `string` | `GET` | GET, POST, PUT, PATCH, DELETE və ya HEAD. |
+| `headers` | `object` | - | Hədəfə göndəriləcək başlıqlar, məsələn User-Agent, Accept-Language, Cookie. |
+| `body` | `string \| object` | - | Sorğunun gövdəsi: mətn və ya JSON obyekt (obyekt JSON kimi göndərilir). 1 MB-a qədər. |
+| `country` | `string` | - | Sorğunun çıxacağı ölkə: 2 hərfli kod (US, DE, AZ...). Verilməsə ölkə seçilmir. |
+| `residential` | `boolean` | `false` | true olsa sorğu rezidensial (real istifadəçi) IP ilə göndərilir. Qiyməti artırır. |
+| `render` | `boolean` | `false` | true olsa səhifə real brauzerdə açılır və JavaScript işləyir. Qiyməti artırır. |
+| `wait_for_selector` | `string` | - | Yalnız render ilə: bu CSS selektor səhifədə görünənə qədər gözləyir. |
+| `wait_until` | `string` | `domcontentloaded` | Yalnız render ilə: load, domcontentloaded və ya networkidle. |
+| `follow_redirects` | `boolean` | `true` | false olsa yönləndirmələr izlənmir və ilk cavab qaytarılır. |
+| `timeout` | `integer` | `30` | Hədəfi gözləmə müddəti saniyə ilə. Sinxron rejimdə ən çoxu 30, async rejimdə 60. |
+| `async` | `boolean` | `false` | true olsa sorğu növbəyə qoyulur və request_id qaytarılır. |
+| `webhook_url` | `string` | - | Async nəticənin POST olunacağı ünvan (ictimai ünvan). |
+
+## Rejimlər və ölkə seçimi
+
+Sorğunun necə göndəriləcəyini seçin: qiymət buna görə dəyişir.
+
+### Adi sorğu
+
+Ən sürətli və ucuz rejim. API-lər, JSON, sadə HTML səhifələr və fayllar üçün uyğundur. JavaScript işləmir.
+
+### Rezidensial IP (residential: true)
+
+Sorğu real ev istifadəçilərinin ünvanından gedir. Datasentr ünvanlarını bloklayan saytlar üçün faydalıdır.
+
+### Brauzerdə yükləmə (render: true)
+
+Səhifə real brauzerdə açılır, JavaScript işləyir və cavabda hazır HTML gəlir. Dinamik səhifələr üçün lazımdır. Elementi gözləmək üçün wait_for_selector, yükləmə mərhələsi üçün wait_until istifadə edin. Render və residential birlikdə işləyir.
+
+```json
+{
+  "url": "https://example.com/products",
+  "render": true,
+  "wait_for_selector": ".product-list",
+  "wait_until": "networkidle",
+  "country": "DE"
+}
+```
+
+### Ölkə seçimi (country)
+
+country sahəsinə 2 hərfli ölkə kodu yazın: sorğu həmin ölkədən çıxır və sayt həmin ölkənin məzmununu göstərir. Ən çox istifadə olunan kodlar:
+
+```
+US, GB, DE, FR, NL, IT, ES, PT, BE, CH, AT, IE, SE, NO, DK, FI, PL, CZ, HU, RO, BG, GR, LT, LV, EE, UA, RU, TR, AZ, GE, AM, KZ, UZ, AE, SA, IL, EG, IN, CN, JP, KR, SG, HK, TH, VN, ID, BR, MX, AR, CA, AU, ZA
+```
+
+## Cavab
+
+```json
+{
+  "success": true,
+  "request_id": 1,
+  "data": {
+    "ok": true,
+    "status": 200,
+    "final_url": "https://example.com/api/items",
+    "redirects": [],
+    "headers": { "content-type": "application/json" },
+    "body": "{\"items\":[]}",
+    "body_base64": null,
+    "truncated": false,
+    "took_ms": 420
+  },
+  "charged": "0.0020 AZN"
+}
+```
+
+data hədəfin cavabıdır: status kodu, başlıqlar və body. Mətn olmayan cavab body_base64 sahəsində base64 ilə gəlir. Cavab 2 MB-dan böyükdürsə kəsilir və truncated true olur. Cavablar bizdə saxlanmır.
+
+| Sahə | Təsvir |
+|---|---|
+| `success` | Sorğunun emal olunub-olunmadığı. |
+| `request_id` | Sorğunun nömrəsi (tarixçədə və status ünvanında). |
+| `charged` | Balansdan tutulan məbləğ. |
+| `data.ok` | Hədəfin cavab kodu 2xx-dirsə true. |
+| `data.status` | Hədəfin HTTP status kodu. |
+| `data.final_url` | Yönləndirmələrdən sonra son ünvan. |
+| `data.redirects` | Keçilən yönləndirmə ünvanları. |
+| `data.headers` | Hədəfin cavab başlıqları. |
+| `data.body` | Cavabın gövdəsi (mətn). |
+| `data.body_base64` | Mətn olmayan cavab (şəkil, fayl) base64 ilə burada gəlir; onda body boş olur. |
+| `data.truncated` | Cavab limitdən böyük olduğu üçün kəsilibsə true. |
+| `data.took_ms` | Hədəfin cavab müddəti, millisaniyə. |
+
+## Async rejim
+
+Uzun sorğular üçün sorğuya "async": true əlavə edin. Cavab dərhal request_id ilə qayıdır. İstəsəniz "webhook_url" verin: nəticə bu ünvana POST olunacaq. Yoxsa nəticəni aşağıdakı status ünvanından alın.
+
+```json
+{
+  "url": "https://example.com/slow-page",
+  "render": true,
+  "async": true,
+  "webhook_url": "https://your-site.example/hooks/http"
+}
+```
+
+```json
+{
+  "success": true,
+  "async": true,
+  "request_id": 1,
+  "status": "queued",
+  "status_url": "https://appon.az/api/http-requests/1"
+}
+```
+
+### Status sorğusu
+
+```http
+GET https://appon.az/api/http-requests/<request_id>
+Authorization: Bearer <API_KEY>
+```
+
+Status: queued, processing, success və ya failed. Hədəfin cavabı 24 saat ərzində götürülə bilər, sonra silinir (result_expired true olur).
+
+```json
+{
+  "success": true,
+  "request": {
+    "request_id": 1,
+    "status": "success",
+    "created_at": "2026-12-04T10:00:00+00:00",
+    "completed_at": "2026-12-04T10:00:02+00:00",
+    "data": { "ok": true, "status": 200, "body": "..." },
+    "result_expired": false,
+    "charged": "0.0020 AZN",
+    "error": null
+  }
+}
+```
+
+### Webhook
+
+webhook_url verilibsə, sorğu bitəndə nəticə həmin ünvana POST olunur. Gövdə status ünvanındakı sorğu obyekti ilə eynidir (success sahəsi əlavə olunur). Webhook çatmasa, nəticəni status ünvanından götürün.
+
+## Məhdudiyyətlər
+
+| Məhdudiyyət | Dəyər |
+|---|---|
+| Sinxron sorğunun maksimum gözləmə müddəti | 30 s |
+| Async sorğunun maksimum gözləmə müddəti | 60 s |
+| Sorğu gövdəsinin maksimum ölçüsü | 1 MB |
+| Saxlanan cavab gövdəsinin maksimum ölçüsü | 2 MB |
+| Dəqiqədə sorğu sayı | 120 |
+| Eyni anda icra olunan sorğu sayı | 5 |
+| Async cavabın saxlanma müddəti | 24 h |
+
+## Qiymətlər
+
+Hədəf cavab verəndə sorğu balansdan tutulur, cavabın status kodu (404, 500 və s.) nəticəyə təsir etmir. Hədəfə qoşulmaq alınmasa və ya xidmət müvəqqəti əlçatan deyilsə pul tutulmur. Eyni sorğudan pul yalnız bir dəfə tutulur.
+
+Cari qiymətlər [Appon panelində](https://appon.az/panel/http-requests) göstərilir. Üç səviyyə var: adi sorğu, rezidensial IP ilə sorğu və brauzerdə yükləmə.
+
+### Xəta kodları
+
+| Kod | Təsvir |
+|---|---|
+| `401` | API açarı yoxdur və ya yanlışdır. |
+| `403` | API açarı aktiv deyil, müddəti bitib və ya müştəriyə bağlı deyil. |
+| `402` | Balans kifayət deyil (icrada olan sorğuların qiyməti də nəzərə alınır). |
+| `404` | Status ünvanında belə sorğu yoxdur və ya o sizə aid deyil. |
+| `422` | Parametr yanlışdır: ünvan ictimai deyil, timeout limitdən böyükdür, metod yanlışdır və s. Cavabda hansı sahənin səhv olduğu yazılır. |
+| `429` | Dəqiqəlik limit aşılıb və ya eyni anda çox sorğu icra olunur. Retry-After başlığına baxın. |
+| `502` | Hədəf ünvana qoşulmaq alınmadı. Pul tutulmur. |
+| `503` | Xidmət müvəqqəti əlçatan deyil. Bir az sonra yenidən cəhd edin. Pul tutulmur. |
+| `504` | Sorğu vaxt aşımına görə dayandırıldı. Pul tutulmur. |
+
+## Faydalı məsləhətlər
+
+- Əvvəlcə adi rejimi yoxlayın; sayt boş və ya bloklanmış cavab verirsə residential, məzmun JavaScript ilə yüklənirsə render əlavə edin.
+- Uzun və ya yavaş saytlar üçün async rejimdən istifadə edin: sorğu bloklamır və 60 saniyəyə qədər gözləyir.
+- Çoxlu sorğu göndərəndə eyni anda icra olunan limitə (5) diqqət edin; 429 alsanız qısa fasilə verib təkrar edin.
+- Sorğunun başlıq və gövdəsi bizdə saxlanmır: sorğu icra olunan kimi silinir. Tarixçədə yalnız host, status, qiymət və vaxt görünür.
+
+## Nümunələr
+
+Hazır nümunələr [`examples`](examples) qovluğundadır: cURL, PHP, Python, Node.js.
+
+Maşın tərəfindən oxunan təsvir: [`openapi.yaml`](openapi.yaml).

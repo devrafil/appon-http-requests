@@ -1,0 +1,141 @@
+openapi: 3.0.3
+info:
+  title: Appon HTTP requests API
+  version: "1.0.0"
+  description: Send an HTTP request through Appon and get the answer of the target.
+servers:
+  - url: https://appon.az/api
+security:
+  - bearerAuth: []
+paths:
+  /http-requests:
+    post:
+      summary: Send an HTTP request
+      description: Runs the request and returns the answer of the target (sync), or queues it when `async` is true.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Request"
+      responses:
+        "200":
+          description: The target answered
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SyncResponse"
+        "202":
+          description: Async request queued (or a sync request that is still running)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AsyncAccepted"
+        "401":
+          description: API key missing or wrong
+        "402":
+          description: Not enough balance
+        "403":
+          description: API key inactive or expired
+        "422":
+          description: Invalid parameter
+        "429":
+          description: Rate limit or too many requests in progress (see Retry-After)
+        "502":
+          description: The target could not be reached (not charged)
+        "503":
+          description: Service temporarily unavailable (not charged)
+        "504":
+          description: The request timed out (not charged)
+  /http-requests/{id}:
+    get:
+      summary: Status and result of a request
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: The request
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  request:
+                    $ref: "#/components/schemas/StoredRequest"
+        "404":
+          description: No such request, or it belongs to somebody else
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+  schemas:
+    Request:
+      type: object
+      required: [url]
+      properties:
+        url: {type: string, format: uri, maxLength: 2048, description: "http or https, public address"}
+        method: {type: string, enum: [GET, POST, PUT, PATCH, DELETE, HEAD], default: GET}
+        headers: {type: object, additionalProperties: {type: string}}
+        body:
+          description: Text, or a JSON object sent as JSON (up to 1 MB)
+          oneOf:
+            - type: string
+            - type: object
+        country: {type: string, minLength: 2, maxLength: 2, example: US}
+        residential: {type: boolean, default: false}
+        render: {type: boolean, default: false}
+        wait_for_selector: {type: string, maxLength: 255}
+        wait_until: {type: string, enum: [load, domcontentloaded, networkidle]}
+        follow_redirects: {type: boolean, default: true}
+        timeout: {type: integer, minimum: 1, maximum: 60, default: 30, description: "At most 30 in sync mode, 60 in async mode"}
+        async: {type: boolean, default: false}
+        webhook_url: {type: string, format: uri, description: "Async only, public address"}
+    Answer:
+      type: object
+      properties:
+        ok: {type: boolean}
+        status: {type: integer}
+        final_url: {type: string}
+        redirects: {type: array, items: {type: string}}
+        headers: {type: object}
+        body: {type: string, nullable: true}
+        body_base64: {type: string, nullable: true}
+        truncated: {type: boolean}
+        took_ms: {type: integer, nullable: true}
+    SyncResponse:
+      type: object
+      properties:
+        success: {type: boolean}
+        request_id: {type: integer}
+        data:
+          $ref: "#/components/schemas/Answer"
+        charged: {type: string, example: "0.0020 AZN"}
+    AsyncAccepted:
+      type: object
+      properties:
+        success: {type: boolean}
+        async: {type: boolean}
+        request_id: {type: integer}
+        status: {type: string, enum: [queued, processing]}
+        status_url: {type: string, format: uri}
+    StoredRequest:
+      type: object
+      properties:
+        request_id: {type: integer}
+        status: {type: string, enum: [queued, processing, success, failed]}
+        created_at: {type: string, format: date-time}
+        completed_at: {type: string, format: date-time, nullable: true}
+        data:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/Answer"
+        result_expired: {type: boolean}
+        charged: {type: string}
+        error: {type: string, nullable: true}

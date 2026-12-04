@@ -1,0 +1,228 @@
+# Appon HTTP requests API
+
+[Azərbaycanca](README.md) · [English](README.en.md) · [Русский](README.ru.md)
+
+Send a request to any site through Appon and get the answer of the target: status code, headers and body. You can pick a country and use residential IPs or browser rendering.
+
+> This is the public version of the customer API documentation.
+
+**Base URL:** `https://appon.az/api/http-requests`
+
+## Quick start
+
+1. Create an API key in the “API” section of the panel, or use an existing one.
+
+2. Send a POST to the endpoint below with the url in the body and, optionally, a country and other parameters.
+
+In the “HTTP requests” page of the panel you can try requests live, without writing code.
+
+## API docs
+
+Send an HTTP POST request with the endpoint, headers and JSON body shown below. The request runs synchronously: the answer comes back once the target has replied.
+
+```http
+POST https://appon.az/api/http-requests
+Authorization: Bearer <API_KEY>
+Content-Type: application/json
+Accept: application/json
+```
+
+Every request needs your API key in the Authorization header. Without a key the answer is 401; an inactive or expired key gets 403.
+
+### Request example
+
+```json
+{
+  "url": "https://example.com/api/items",
+  "method": "GET",
+  "headers": { "Accept": "application/json" },
+  "country": "US"
+}
+```
+
+### Parameters
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `url` | `string` | required | Target address (http or https). It must point to a public address, up to 2048 characters. |
+| `method` | `string` | `GET` | GET, POST, PUT, PATCH, DELETE or HEAD. |
+| `headers` | `object` | - | Headers sent to the target, for example User-Agent, Accept-Language, Cookie. |
+| `body` | `string \| object` | - | Request body: text or a JSON object (an object is sent as JSON). Up to 1 MB. |
+| `country` | `string` | - | Country the request goes out from: a 2-letter code (US, DE, AZ...). Without it no country is chosen. |
+| `residential` | `boolean` | `false` | When true the request goes out over a residential (real user) IP. It raises the price. |
+| `render` | `boolean` | `false` | When true the page opens in a real browser and JavaScript runs. It raises the price. |
+| `wait_for_selector` | `string` | - | With render only: waits until this CSS selector appears on the page. |
+| `wait_until` | `string` | `domcontentloaded` | With render only: load, domcontentloaded or networkidle. |
+| `follow_redirects` | `boolean` | `true` | When false redirects are not followed and the first answer is returned. |
+| `timeout` | `integer` | `30` | How long to wait for the target, in seconds. At most 30 in sync mode and 60 in async mode. |
+| `async` | `boolean` | `false` | When true the request is queued and a request_id is returned. |
+| `webhook_url` | `string` | - | Address the async result is POSTed to (a public address). |
+
+## Modes and country choice
+
+Choose how the request is sent: the price follows it.
+
+### Plain request
+
+The fastest and cheapest mode. Good for APIs, JSON, simple HTML pages and files. JavaScript does not run.
+
+### Residential IP (residential: true)
+
+The request goes out from real home user addresses. Useful for sites that block datacenter addresses.
+
+### Browser rendering (render: true)
+
+The page opens in a real browser, JavaScript runs and the answer holds the finished HTML. Needed for dynamic pages. Use wait_for_selector to wait for an element and wait_until for the loading stage. Render and residential work together.
+
+```json
+{
+  "url": "https://example.com/products",
+  "render": true,
+  "wait_for_selector": ".product-list",
+  "wait_until": "networkidle",
+  "country": "DE"
+}
+```
+
+### Choosing a country (country)
+
+Put a 2-letter country code in country: the request goes out from that country and the site shows its content for that country. The most used codes:
+
+```
+US, GB, DE, FR, NL, IT, ES, PT, BE, CH, AT, IE, SE, NO, DK, FI, PL, CZ, HU, RO, BG, GR, LT, LV, EE, UA, RU, TR, AZ, GE, AM, KZ, UZ, AE, SA, IL, EG, IN, CN, JP, KR, SG, HK, TH, VN, ID, BR, MX, AR, CA, AU, ZA
+```
+
+## Response
+
+```json
+{
+  "success": true,
+  "request_id": 1,
+  "data": {
+    "ok": true,
+    "status": 200,
+    "final_url": "https://example.com/api/items",
+    "redirects": [],
+    "headers": { "content-type": "application/json" },
+    "body": "{\"items\":[]}",
+    "body_base64": null,
+    "truncated": false,
+    "took_ms": 420
+  },
+  "charged": "0.0020 AZN"
+}
+```
+
+data is the answer of the target: status code, headers and body. A response that is not text comes in body_base64 as base64. A response larger than 2 MB is cut and truncated is true. Responses are not stored on our side.
+
+| Field | Description |
+|---|---|
+| `success` | Whether the request was processed. |
+| `request_id` | The request number (in the history and the status address). |
+| `charged` | The amount charged from the balance. |
+| `data.ok` | True when the status code of the target is 2xx. |
+| `data.status` | HTTP status code of the target. |
+| `data.final_url` | The final address after redirects. |
+| `data.redirects` | Addresses passed through redirects. |
+| `data.headers` | Response headers of the target. |
+| `data.body` | Response body (text). |
+| `data.body_base64` | A response that is not text (image, file) comes here as base64; body is then empty. |
+| `data.truncated` | True when the response was cut because it exceeds the limit. |
+| `data.took_ms` | How long the target took, in milliseconds. |
+
+## Async mode
+
+For long requests add "async": true. The answer returns at once with a request_id. Optionally give a "webhook_url": the result is POSTed to it. Otherwise collect the result from the status endpoint below.
+
+```json
+{
+  "url": "https://example.com/slow-page",
+  "render": true,
+  "async": true,
+  "webhook_url": "https://your-site.example/hooks/http"
+}
+```
+
+```json
+{
+  "success": true,
+  "async": true,
+  "request_id": 1,
+  "status": "queued",
+  "status_url": "https://appon.az/api/http-requests/1"
+}
+```
+
+### Status request
+
+```http
+GET https://appon.az/api/http-requests/<request_id>
+Authorization: Bearer <API_KEY>
+```
+
+Status is queued, processing, success or failed. The answer of the target can be collected for 24 hours and is then deleted (result_expired becomes true).
+
+```json
+{
+  "success": true,
+  "request": {
+    "request_id": 1,
+    "status": "success",
+    "created_at": "2026-12-04T10:00:00+00:00",
+    "completed_at": "2026-12-04T10:00:02+00:00",
+    "data": { "ok": true, "status": 200, "body": "..." },
+    "result_expired": false,
+    "charged": "0.0020 AZN",
+    "error": null
+  }
+}
+```
+
+### Webhook
+
+When webhook_url is given the result is POSTed to it when the request ends. The body is the same request object the status address returns (with an added success field). If the webhook does not arrive, read the result from the status address.
+
+## Limits
+
+| Limit | Value |
+|---|---|
+| Longest wait of a sync request | 30 s |
+| Longest wait of an async request | 60 s |
+| Largest request body | 1 MB |
+| Largest response body kept | 2 MB |
+| Requests per minute | 120 |
+| Requests running at once | 5 |
+| How long an async answer is kept | 24 h |
+
+## Prices
+
+A request is charged when the target answers, whatever the status code (404, 500 and so on). Nothing is charged when the target cannot be reached or the service is temporarily unavailable. A request is charged only once.
+
+Current prices are shown in the [Appon panel](https://appon.az/panel/http-requests). There are three tiers: plain request, residential IP and browser rendering.
+
+### Error codes
+
+| Code | Description |
+|---|---|
+| `401` | The API key is missing or wrong. |
+| `403` | The API key is inactive, expired or not tied to a customer. |
+| `402` | Not enough balance (the price of requests in progress counts too). |
+| `404` | No such request at the status address, or it is not yours. |
+| `422` | A parameter is wrong: the address is not public, timeout is over the limit, the method is wrong and so on. The answer names the field. |
+| `429` | The per-minute limit is exceeded or too many requests run at once. See the Retry-After header. |
+| `502` | The target could not be reached. Nothing is charged. |
+| `503` | The service is temporarily unavailable. Try again shortly. Nothing is charged. |
+| `504` | The request was stopped because it timed out. Nothing is charged. |
+
+## Useful tips
+
+- Try the plain mode first; add residential when the site answers with an empty or blocked page and render when the content is loaded by JavaScript.
+- Use async mode for long or slow sites: it does not block and waits up to 60 seconds.
+- When you send many requests mind the limit of requests running at once (5); on a 429 pause briefly and retry.
+- The headers and body of your request are not kept: they are deleted as soon as the request ran. The history shows only host, status, price and time.
+
+## Examples
+
+Ready examples are in the [`examples`](examples) folder: cURL, PHP, Python, Node.js.
+
+Machine-readable description: [`openapi.yaml`](openapi.yaml).
