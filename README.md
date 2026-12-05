@@ -57,6 +57,7 @@ Hər sorğuda Authorization başlığında API açarınız olmalıdır. Açar ol
 | `timeout` | `integer` | `30` | Hədəfi gözləmə müddəti saniyə ilə. Sinxron rejimdə ən çoxu 30, async rejimdə 60. |
 | `async` | `boolean` | `false` | true olsa sorğu növbəyə qoyulur və request_id qaytarılır. |
 | `webhook_url` | `string` | - | Async nəticənin POST olunacağı ünvan (ictimai ünvan). |
+| `session` | `string` | - | Sessiya adı (hərf, rəqəm, `. _ ~ -`; 64 simvola qədər). Eyni adla göndərilən sorğular əvvəlkinin cookie-ləri, brauzer məlumatları və mümkün qədər eyni IP ilə davam edir. Bax: [Sessiyalar və cookie-lər](#sessiyalar-və-cookie-lər). |
 
 ## Rejimlər və ölkə seçimi
 
@@ -129,6 +130,8 @@ data hədəfin cavabıdır: status kodu, başlıqlar və body. Mətn olmayan cav
 | `data.body_base64` | Mətn olmayan cavab (şəkil, fayl) base64 ilə burada gəlir; onda body boş olur. |
 | `data.truncated` | Cavab limitdən böyük olduğu üçün kəsilibsə true. |
 | `data.took_ms` | Hədəfin cavab müddəti, millisaniyə. |
+| `data.cookies` | Sorğudan sonra brauzerdə olan cookie-lər (sessiya ilə — sessiyanın bütün cookie-ləri). |
+| `data.session` | Yalnız `session` göndərildikdə: ad, cookie sayı, sorğu sayı, silinmə vaxtı. |
 
 ## Async rejim
 
@@ -182,6 +185,61 @@ Status: queued, processing, success və ya failed. Hədəfin cavabı 24 saat ər
 
 webhook_url verilibsə, sorğu bitəndə nəticə həmin ünvana POST olunur. Gövdə status ünvanındakı sorğu obyekti ilə eynidir (success sahəsi əlavə olunur). Webhook çatmasa, nəticəni status ünvanından götürün.
 
+## Sessiyalar və cookie-lər
+
+Adi halda hər sorğu təmiz brauzerlə açılır və cookie-lər saxlanmır. Sorğuya `"session": "ad"` əlavə etsəniz, saytın qoyduğu cookie-lər, localStorage və brauzerin User-Agent-i həmin adla saxlanılır, eyni adla göndərilən növbəti sorğu isə onlarla davam edir. Sayta bir dəfə daxil olursunuz, sonra hər dəfə sıfırdan başlamırsınız. Adi və `render: true` sorğularını bir sessiyada qarışdırmaq olar.
+
+```json
+{ "url": "https://example.com/login", "method": "POST", "body": { "email": "me@example.com", "password": "********" }, "session": "my-shop" }
+```
+
+```json
+{ "url": "https://example.com/account/orders", "session": "my-shop" }
+```
+
+Cavabda:
+
+```json
+{
+  "data": {
+    "status": 200,
+    "body": "...",
+    "cookies": [
+      { "name": "session_id", "value": "f3a9c1...", "domain": ".example.com", "path": "/", "expires": 1767225600, "httpOnly": true, "secure": true, "sameSite": "Lax" }
+    ],
+    "session": { "name": "my-shop", "cookies_count": 3, "requests_count": 2, "expires_at": "2026-12-12T15:30:00+04:00" }
+  }
+}
+```
+
+| Nə saxlanılır | Təsvir |
+|---|---|
+| Cookie-lər | Saytın qoyduğu bütün cookie-lər, httpOnly daxil. Müddəti bitən və ya saytın sildiyi cookie-lər avtomatik çıxarılır. |
+| localStorage | `render: true` sorğularında saytın localStorage məlumatı. |
+| User-Agent | Sessiyanın ilk sorğusundakı brauzer kimliyi sonrakı sorğularda da istifadə olunur. `headers` ilə göndərdiyiniz User-Agent üstün tutulur. |
+| IP ünvanı | `country` və ya `residential` ilə göndərilən sorğularda sessiya eyni çıxış IP-sini saxlamağa çalışır: residential üçün ~30 dəqiqə, digərləri üçün 26 saata qədər. IP yenə də dəyişə bilər; o zaman IP-yə bağlı cookie-lər (məs. `cf_clearance`) yenidən alınmalıdır. Bu parametrlər olmadan IP sabit deyil. |
+
+### Sessiyaları idarə etmək
+
+| Sorğu | Təsvir |
+|---|---|
+| `GET /api/http-sessions` | Bütün sessiyalarınız: ad, cookie sayı, son istifadə, silinmə vaxtı. |
+| `GET /api/http-sessions/{name}` | Sessiyanın cookie-ləri, User-Agent və localStorage. |
+| `PUT /api/http-sessions/{name}` | Öz cookie-lərinizi yükləyin: sessiya yoxdursa yaradılır, varsa cookie-ləri əvəz olunur. `user_agent` da göndərmək olar. |
+| `DELETE /api/http-sessions/{name}` | Sessiyanı və bütün cookie-lərini silir. |
+
+```bash
+curl -X PUT https://appon.az/api/http-sessions/my-shop \
+  -H "Authorization: Bearer YOUR_API_KEY" -H "Content-Type: application/json" \
+  -d '{"cookies":[{"name":"session_id","value":"f3a9c1...","domain":".example.com","path":"/","expires":null,"httpOnly":true,"secure":true,"sameSite":"Lax"}],"user_agent":"Mozilla/5.0 ..."}'
+```
+
+Cookie formatı brauzerlərin və Playwright/Puppeteer-in formatıdır: `name`, `value`, `domain` məcburidir. Nöqtə ilə başlayan domen (`.example.com`) alt domenlərə də göndərilir. `expires` Unix vaxtıdır (saniyə) və ya `null`. `sameSite`: `Strict`, `Lax` və ya `None`.
+
+- Sessiyalar pulsuzdur, sorğular adi qiymətlə hesablanır.
+- Bir sessiyada sorğuları ardıcıl göndərmək ən etibarlısıdır. Eyni anda göndərilən sorğuların cookie-ləri birləşdirilir; eyni cookie hər ikisində dəyişsə, sonuncu qalır.
+- Sessiya captcha və ya bot yoxlamalarını özü keçmir və formaları özü doldurmur. Xidmətdən yalnız istifadəsinə icazəniz olan saytlar və hesablarla işləyin.
+
 ## Məhdudiyyətlər
 
 | Məhdudiyyət | Dəyər |
@@ -194,6 +252,8 @@ webhook_url verilibsə, sorğu bitəndə nəticə həmin ünvana POST olunur. G�
 | Eyni anda icra olunan sinxron sorğu sayı | 5 |
 | Eyni anda növbədə və icrada olan async sorğu sayı | 200 |
 | Async cavabın saxlanma müddəti | 24 h |
+| Saxlanan sessiyaların sayı | 100 |
+| İstifadəsiz sessiyanın silinmə müddəti | 7 gün |
 
 ## Qiymətlər
 

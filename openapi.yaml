@@ -70,6 +70,81 @@ paths:
                     $ref: "#/components/schemas/StoredRequest"
         "404":
           description: No such request, or it belongs to somebody else
+  /http-sessions:
+    get:
+      summary: List your sessions
+      responses:
+        "200":
+          description: The sessions
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: {type: boolean}
+                  sessions:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        name: {type: string}
+                        cookies_count: {type: integer}
+                        requests_count: {type: integer}
+                        last_used_at: {type: string, format: date-time, nullable: true}
+                        expires_at: {type: string, format: date-time, nullable: true}
+  /http-sessions/{name}:
+    parameters:
+      - name: name
+        in: path
+        required: true
+        schema: {type: string, pattern: "^[A-Za-z0-9._~-]{1,64}$"}
+    get:
+      summary: A session's cookies, User-Agent and localStorage
+      responses:
+        "200":
+          description: The session
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: {type: boolean}
+                  session: {$ref: "#/components/schemas/Session"}
+        "404":
+          description: No such session, or it belongs to somebody else
+    put:
+      summary: Upload cookies (creates the session or replaces its cookies)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [cookies]
+              properties:
+                cookies: {type: array, maxItems: 300, items: {$ref: "#/components/schemas/Cookie"}}
+                user_agent: {type: string, maxLength: 512}
+      responses:
+        "200":
+          description: Cookies replaced
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: {type: boolean}
+                  session: {$ref: "#/components/schemas/Session"}
+        "201":
+          description: Session created
+        "422":
+          description: Invalid cookies, or the session limit is reached
+    delete:
+      summary: Delete the session and its cookies
+      responses:
+        "200":
+          description: Deleted
+        "404":
+          description: No such session
 components:
   securitySchemes:
     bearerAuth:
@@ -97,6 +172,7 @@ components:
         timeout: {type: integer, minimum: 1, maximum: 60, default: 30, description: "At most 30 in sync mode, 60 in async mode"}
         async: {type: boolean, default: false}
         webhook_url: {type: string, format: uri, description: "Async only, public address"}
+        session: {type: string, pattern: "^[A-Za-z0-9._~-]{1,64}$", description: "Session name: requests with the same name share cookies, localStorage, User-Agent and, with country or residential, the outgoing IP. Started on first use."}
     Answer:
       type: object
       properties:
@@ -109,6 +185,37 @@ components:
         body_base64: {type: string, nullable: true}
         truncated: {type: boolean}
         took_ms: {type: integer, nullable: true}
+        cookies: {type: array, items: {$ref: "#/components/schemas/Cookie"}, description: "Cookies after the request (with a session, all of the session's cookies)"}
+        session:
+          type: object
+          description: Only when session was sent
+          properties:
+            name: {type: string}
+            cookies_count: {type: integer}
+            requests_count: {type: integer}
+            expires_at: {type: string, format: date-time}
+    Cookie:
+      type: object
+      required: [name, value, domain]
+      properties:
+        name: {type: string}
+        value: {type: string}
+        domain: {type: string, description: "A leading dot sends it to subdomains too", example: ".example.com"}
+        path: {type: string, default: "/"}
+        expires: {type: integer, nullable: true, description: "Unix time in seconds; null for a browser-session cookie"}
+        httpOnly: {type: boolean}
+        secure: {type: boolean}
+        sameSite: {type: string, enum: [Strict, Lax, None]}
+    Session:
+      type: object
+      properties:
+        name: {type: string}
+        cookies: {type: array, items: {$ref: "#/components/schemas/Cookie"}}
+        user_agent: {type: string, nullable: true}
+        local_storage: {type: array, items: {type: object}}
+        requests_count: {type: integer}
+        last_used_at: {type: string, format: date-time, nullable: true}
+        expires_at: {type: string, format: date-time, nullable: true}
     SyncResponse:
       type: object
       properties:

@@ -57,6 +57,7 @@ Every request needs your API key in the Authorization header. Without a key the 
 | `timeout` | `integer` | `30` | How long to wait for the target, in seconds. At most 30 in sync mode and 60 in async mode. |
 | `async` | `boolean` | `false` | When true the request is queued and a request_id is returned. |
 | `webhook_url` | `string` | - | Address the async result is POSTed to (a public address). |
+| `session` | `string` | - | Session name (letters, digits, `. _ ~ -`; up to 64 characters). Requests with the same name continue with the previous one's cookies, browser data and, where possible, the same IP. See [Sessions and cookies](#sessions-and-cookies). |
 
 ## Modes and country choice
 
@@ -129,6 +130,8 @@ data is the answer of the target: status code, headers and body. A response that
 | `data.body_base64` | A response that is not text (image, file) comes here as base64; body is then empty. |
 | `data.truncated` | True when the response was cut because it exceeds the limit. |
 | `data.took_ms` | How long the target took, in milliseconds. |
+| `data.cookies` | The cookies the browser holds after the request (with a session, all of the session's cookies). |
+| `data.session` | Only when `session` was sent: name, number of cookies, number of requests, removal time. |
 
 ## Async mode
 
@@ -182,6 +185,61 @@ Status is queued, processing, success or failed. The answer of the target can be
 
 When webhook_url is given the result is POSTed to it when the request ends. The body is the same request object the status address returns (with an added success field). If the webhook does not arrive, read the result from the status address.
 
+## Sessions and cookies
+
+Every request normally opens a clean browser and keeps no cookies. Add `"session": "name"` to the request and the cookies the site sets, localStorage and the browser's User-Agent are kept under that name, and the next request with the same name continues with them. Sign in to a site once instead of starting over with every request. Plain and `render: true` requests can be mixed in one session.
+
+```json
+{ "url": "https://example.com/login", "method": "POST", "body": { "email": "me@example.com", "password": "********" }, "session": "my-shop" }
+```
+
+```json
+{ "url": "https://example.com/account/orders", "session": "my-shop" }
+```
+
+In the answer:
+
+```json
+{
+  "data": {
+    "status": 200,
+    "body": "...",
+    "cookies": [
+      { "name": "session_id", "value": "f3a9c1...", "domain": ".example.com", "path": "/", "expires": 1767225600, "httpOnly": true, "secure": true, "sameSite": "Lax" }
+    ],
+    "session": { "name": "my-shop", "cookies_count": 3, "requests_count": 2, "expires_at": "2026-12-12T15:30:00+04:00" }
+  }
+}
+```
+
+| What is kept | Description |
+|---|---|
+| Cookies | Every cookie the site sets, httpOnly ones included. Expired cookies and those the site deletes are removed automatically. |
+| localStorage | On `render: true` requests, the site's localStorage. |
+| User-Agent | The browser identity of the session's first request is used for the later ones. A User-Agent you send in `headers` takes precedence. |
+| IP address | On requests with `country` or `residential` the session tries to keep the same outgoing IP: about 30 minutes for residential, up to 26 hours otherwise. The IP can still change; cookies bound to it (such as `cf_clearance`) then have to be obtained again. Without these parameters the IP is not fixed. |
+
+### Managing sessions
+
+| Request | Description |
+|---|---|
+| `GET /api/http-sessions` | All your sessions: name, number of cookies, last use, removal time. |
+| `GET /api/http-sessions/{name}` | The session's cookies, User-Agent and localStorage. |
+| `PUT /api/http-sessions/{name}` | Upload your own cookies: creates the session if needed, otherwise replaces its cookies. `user_agent` may be sent too. |
+| `DELETE /api/http-sessions/{name}` | Deletes the session and all its cookies. |
+
+```bash
+curl -X PUT https://appon.az/api/http-sessions/my-shop \
+  -H "Authorization: Bearer YOUR_API_KEY" -H "Content-Type: application/json" \
+  -d '{"cookies":[{"name":"session_id","value":"f3a9c1...","domain":".example.com","path":"/","expires":null,"httpOnly":true,"secure":true,"sameSite":"Lax"}],"user_agent":"Mozilla/5.0 ..."}'
+```
+
+The cookie format is the one browsers and Playwright/Puppeteer use: `name`, `value` and `domain` are required. A domain starting with a dot (`.example.com`) is sent to subdomains too. `expires` is a Unix time in seconds or `null`. `sameSite`: `Strict`, `Lax` or `None`.
+
+- Sessions are free; requests are charged at the usual price.
+- Sending a session's requests one after another is the most reliable. Cookies of simultaneous requests are merged; when both change the same cookie, the last one wins.
+- A session does not pass captchas or bot checks and does not fill in forms by itself. Use the service only with sites and accounts you are allowed to use.
+
 ## Limits
 
 | Limit | Value |
@@ -194,6 +252,8 @@ When webhook_url is given the result is POSTed to it when the request ends. The 
 | Sync requests running at once | 5 |
 | Async requests queued or running at once | 200 |
 | How long an async answer is kept | 24 h |
+| Sessions kept | 100 |
+| An unused session is removed after | 7 days |
 
 ## Prices
 
