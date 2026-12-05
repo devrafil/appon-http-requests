@@ -169,9 +169,14 @@ components:
         wait_for_selector: {type: string, maxLength: 255}
         wait_until: {type: string, enum: [load, domcontentloaded, networkidle]}
         follow_redirects: {type: boolean, default: true}
-        timeout: {type: integer, minimum: 1, maximum: 60, default: 30, description: "At most 30 in sync mode, 60 in async mode"}
+        timeout: {type: integer, minimum: 1, maximum: 120, default: 30, description: "At most 30 in sync mode, 60 in async mode, 120 in async mode with actions"}
         async: {type: boolean, default: false}
         webhook_url: {type: string, format: uri, description: "Async only, public address"}
+        actions:
+          type: array
+          maxItems: 50
+          description: Only with render true. Browser actions run in order after the page opens; a failing one stops the rest unless optional.
+          items: {$ref: "#/components/schemas/Action"}
         session: {type: string, pattern: "^[A-Za-z0-9._~-]{1,64}$", description: "Session name: requests with the same name share cookies, localStorage, User-Agent and, with country or residential, the outgoing IP. Started on first use."}
     Answer:
       type: object
@@ -185,6 +190,21 @@ components:
         body_base64: {type: string, nullable: true}
         truncated: {type: boolean}
         took_ms: {type: integer, nullable: true}
+        actions_ok: {type: boolean, description: "Only when actions were sent"}
+        actions:
+          type: array
+          items:
+            type: object
+            properties:
+              index: {type: integer}
+              type: {type: string}
+              ok: {type: boolean}
+              error: {type: string}
+              value: {description: "evaluate: the returned JSON value; select: the selected values"}
+              status: {type: integer, description: "goto: status of the new page"}
+              image: {type: string, description: "screenshot: base64 JPEG"}
+              contentType: {type: string}
+              tookMs: {type: integer}
         cookies: {type: array, items: {$ref: "#/components/schemas/Cookie"}, description: "Cookies after the request (with a session, all of the session's cookies)"}
         session:
           type: object
@@ -194,6 +214,28 @@ components:
             cookies_count: {type: integer}
             requests_count: {type: integer}
             expires_at: {type: string, format: date-time}
+    Action:
+      type: object
+      required: [type]
+      additionalProperties: false
+      properties:
+        type: {type: string, enum: [click, fill, type, press, select, check, hover, wait, wait_for, scroll, goto, evaluate, screenshot]}
+        selector: {type: string, maxLength: 1000, description: "CSS or text= selector (click, fill, type, select, check, hover; optional for press, wait_for, scroll)"}
+        value: {type: string, maxLength: 10000, description: "fill, type, select"}
+        key: {type: string, maxLength: 50, example: Enter, description: press}
+        ms: {type: integer, minimum: 0, maximum: 30000, description: wait}
+        url: {type: string, format: uri, description: "goto; wait_for (glob, * allowed)"}
+        state: {type: string, enum: [visible, hidden, attached, detached, load, domcontentloaded, networkidle], description: wait_for}
+        wait_until: {type: string, enum: [load, domcontentloaded, networkidle], description: goto}
+        to: {type: string, enum: [top, bottom], description: scroll}
+        y: {type: integer, description: "scroll by pixels"}
+        script: {type: string, maxLength: 20000, description: "evaluate: JavaScript run inside the page; use return, await is allowed"}
+        full_page: {type: boolean, description: screenshot}
+        checked: {type: boolean, default: true, description: check}
+        delay: {type: integer, minimum: 0, maximum: 1000, description: "type: ms between keys"}
+        click_count: {type: integer, minimum: 1, maximum: 3, description: click}
+        optional: {type: boolean, default: false, description: "Carry on when this action fails"}
+        timeout: {type: integer, minimum: 1, maximum: 120000, description: "ms for this action"}
     Cookie:
       type: object
       required: [name, value, domain]

@@ -58,6 +58,7 @@ Hər sorğuda Authorization başlığında API açarınız olmalıdır. Açar ol
 | `async` | `boolean` | `false` | true olsa sorğu növbəyə qoyulur və request_id qaytarılır. |
 | `webhook_url` | `string` | - | Async nəticənin POST olunacağı ünvan (ictimai ünvan). |
 | `session` | `string` | - | Sessiya adı (hərf, rəqəm, `. _ ~ -`; 64 simvola qədər). Eyni adla göndərilən sorğular əvvəlkinin cookie-ləri, brauzer məlumatları və mümkün qədər eyni IP ilə davam edir. Bax: [Sessiyalar və cookie-lər](#sessiyalar-və-cookie-lər). |
+| `actions` | `array` | - | Yalnız `render: true` ilə: səhifə açıldıqdan sonra ardıcıl icra olunan brauzer addımları. Bax: [Brauzer addımları və skript](#brauzer-addımları-və-skript). |
 
 ## Rejimlər və ölkə seçimi
 
@@ -132,6 +133,8 @@ data hədəfin cavabıdır: status kodu, başlıqlar və body. Mətn olmayan cav
 | `data.took_ms` | Hədəfin cavab müddəti, millisaniyə. |
 | `data.cookies` | Sorğudan sonra brauzerdə olan cookie-lər (sessiya ilə — sessiyanın bütün cookie-ləri). |
 | `data.session` | Yalnız `session` göndərildikdə: ad, cookie sayı, sorğu sayı, silinmə vaxtı. |
+| `data.actions_ok` | Yalnız `actions` göndərildikdə: bütün addımlar uğurlu olubsa true. |
+| `data.actions` | Hər addımın nəticəsi: index, type, ok, error, value, image (skrinşot, base64 JPEG), tookMs. |
 
 ## Async rejim
 
@@ -240,6 +243,71 @@ Cookie formatı brauzerlərin və Playwright/Puppeteer-in formatıdır: `name`, 
 - Bir sessiyada sorğuları ardıcıl göndərmək ən etibarlısıdır. Eyni anda göndərilən sorğuların cookie-ləri birləşdirilir; eyni cookie hər ikisində dəyişsə, sonuncu qalır.
 - Sessiya captcha və ya bot yoxlamalarını özü keçmir və formaları özü doldurmur. Xidmətdən yalnız istifadəsinə icazəniz olan saytlar və hesablarla işləyin.
 
+## Brauzer addımları və skript
+
+`render: true` sorğusuna `actions` siyahısı əlavə edin: səhifə açılandan sonra addımlar yazıldığı ardıcıllıqla real brauzerdə icra olunur, sonda səhifənin son HTML-i, hər addımın nəticəsi və cookie-lər qaytarılır. session ilə birlikdə istifadə etsəniz, addımlarla bir dəfə daxil olub sonrakı işi ucuz adi sorğularla davam etdirə bilərsiniz. Addımlı sorğunun qiyməti 0.02 AZN-dir. Uzun ssenarilər üçün `async: true` istifadə edin (timeout 120 saniyəyə qədər).
+
+```json
+{
+  "url": "https://example.com/login",
+  "render": true,
+  "session": "my-shop",
+  "async": true,
+  "timeout": 90,
+  "actions": [
+    { "type": "fill", "selector": "input[name=email]", "value": "me@example.com" },
+    { "type": "fill", "selector": "input[type=password]", "value": "********" },
+    { "type": "click", "selector": "button[type=submit]" },
+    { "type": "wait_for", "selector": ".dashboard" },
+    { "type": "scroll", "to": "bottom" },
+    { "type": "evaluate", "script": "return [...document.querySelectorAll('.price')].map(e => e.textContent.trim())" },
+    { "type": "screenshot" }
+  ]
+}
+```
+
+### Addım növləri
+
+| Növ | Sahələr | Təsvir |
+|---|---|---|
+| `click` | `selector`, `click_count` | Elementə klikləyir (click_count: 2 — iki dəfə). |
+| `fill` | `selector`, `value` | Sahəni təmizləyib mətni birdəfəyə yazır. |
+| `type` | `selector`, `value`, `delay` | Mətni hərf-hərf yazır (delay — hərflər arası ms), axtarış təklifləri kimi klaviaturaya reaksiya verən sahələr üçün. |
+| `press` | `key`, `selector` | Klaviş basır: Enter, Tab, Escape, ArrowDown, Control+A və s. selector verilsə həmin elementdə. |
+| `select` | `selector`, `value` | Açılan siyahıda dəyəri seçir. |
+| `check` | `selector`, `checked` | Checkbox və ya radio düyməsini işarələyir (checked: false — işarəni götürür). |
+| `hover` | `selector` | Siçanı elementin üzərinə gətirir (açılan menyular üçün). |
+| `wait` | `ms` | Göstərilən millisaniyə qədər gözləyir (30 000-ə qədər). |
+| `wait_for` | `selector` \| `url` \| `state` | Element görünənə (state: visible, hidden, attached, detached), URL dəyişənə (url, * işarəsi ilə) və ya səhifə yüklənənə (state: load, networkidle) qədər gözləyir. |
+| `scroll` | `to` \| `y` \| `selector` | Səhifəni aşağı/yuxarı (to: bottom | top), piksellə (y) və ya elementə qədər (selector) sürüşdürür; sonsuz yüklənən siyahılar üçün. |
+| `goto` | `url`, `wait_until` | Eyni brauzerdə başqa ünvanı açır, cookie-lər qalır. |
+| `evaluate` | `script` | Səhifənin içində JavaScript işlədir; return ilə qaytarılan dəyər (JSON) value sahəsində gəlir. await istifadə etmək olar. |
+| `screenshot` | `full_page` | Görünən hissənin (full_page: true — bütün səhifənin) JPEG skrinşotunu base64 ilə qaytarır; bir sorğuda ən çox 3. |
+
+Hər addıma optional: true (xəta olsa da davam et) və timeout (ms) əlavə etmək olar. Selektorlar CSS-dir; text=Daxil ol kimi mətn selektorları da işləyir. Bütün addımlar sorğunun timeout müddətinə sığmalıdır.
+
+Cavabda:
+
+```json
+{
+  "data": {
+    "status": 200,
+    "final_url": "https://example.com/dashboard",
+    "body": "<html>...</html>",
+    "actions_ok": true,
+    "actions": [
+      { "index": 0, "type": "fill", "ok": true, "tookMs": 85 },
+      { "index": 5, "type": "evaluate", "ok": true, "value": ["19 900 ₼", "24 500 ₼"], "tookMs": 3 },
+      { "index": 6, "type": "screenshot", "ok": true, "image": "/9j/4AAQSkZJRg...", "contentType": "image/jpeg", "tookMs": 140 }
+    ]
+  }
+}
+```
+
+- Addım alınmasa (element tapılmadı, vaxt bitdi) qalan addımlar icra olunmur, actions_ok false olur, səhifənin həmin andakı HTML-i və uğursuz addımın error mətni qaytarılır. Sorğu yenə də ödənişlidir, çünki brauzer işləyib.
+- Skript yalnız açılan səhifənin içində, adi brauzer JavaScript-i kimi işləyir: document, window, fetch və localStorage əlçatandır, serverə və fayllara çıxış yoxdur. Qaytarılan dəyər 1 MB-a qədər ola bilər.
+- Addımlar captcha və bot yoxlamalarını (reCAPTCHA, Turnstile və s.) keçmir. Kütləvi hesab qeydiyyatı, spam göndərişi, captcha və ya qorumaları aşmaq, icazəniz olmayan hesablara giriş qadağandır; belə istifadə aşkar edilərsə giriş bloklanır.
+
 ## Məhdudiyyətlər
 
 | Məhdudiyyət | Dəyər |
@@ -254,12 +322,14 @@ Cookie formatı brauzerlərin və Playwright/Puppeteer-in formatıdır: `name`, 
 | Async cavabın saxlanma müddəti | 24 h |
 | Saxlanan sessiyaların sayı | 100 |
 | İstifadəsiz sessiyanın silinmə müddəti | 7 gün |
+| Bir sorğuda brauzer addımlarının sayı | 50 |
+| Addımlı async sorğunun maksimum gözləmə müddəti | 120 s |
 
 ## Qiymətlər
 
 Hədəf cavab verəndə sorğu balansdan tutulur, cavabın status kodu (404, 500 və s.) nəticəyə təsir etmir. Hədəfə qoşulmaq alınmasa və ya xidmət müvəqqəti əlçatan deyilsə pul tutulmur. Eyni sorğudan pul yalnız bir dəfə tutulur.
 
-Cari qiymətlər [Appon panelində](https://appon.az/panel/http-requests) göstərilir. Üç səviyyə var: adi sorğu, rezidensial IP ilə sorğu və brauzerdə yükləmə.
+Cari qiymətlər [Appon panelində](https://appon.az/panel/http-requests) göstərilir. Dörd səviyyə var: adi sorğu, rezidensial IP ilə sorğu, brauzerdə yükləmə və brauzer addımları (actions) ilə yükləmə.
 
 ### Xəta kodları
 

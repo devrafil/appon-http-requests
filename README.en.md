@@ -58,6 +58,7 @@ Every request needs your API key in the Authorization header. Without a key the 
 | `async` | `boolean` | `false` | When true the request is queued and a request_id is returned. |
 | `webhook_url` | `string` | - | Address the async result is POSTed to (a public address). |
 | `session` | `string` | - | Session name (letters, digits, `. _ ~ -`; up to 64 characters). Requests with the same name continue with the previous one's cookies, browser data and, where possible, the same IP. See [Sessions and cookies](#sessions-and-cookies). |
+| `actions` | `array` | - | Only with `render: true`: browser actions run one after another once the page is open. See [Browser actions and scripts](#browser-actions-and-scripts). |
 
 ## Modes and country choice
 
@@ -132,6 +133,8 @@ data is the answer of the target: status code, headers and body. A response that
 | `data.took_ms` | How long the target took, in milliseconds. |
 | `data.cookies` | The cookies the browser holds after the request (with a session, all of the session's cookies). |
 | `data.session` | Only when `session` was sent: name, number of cookies, number of requests, removal time. |
+| `data.actions_ok` | Only when `actions` were sent: true when every action succeeded. |
+| `data.actions` | Each action's result: index, type, ok, error, value, image (screenshot, base64 JPEG), tookMs. |
 
 ## Async mode
 
@@ -240,6 +243,71 @@ The cookie format is the one browsers and Playwright/Puppeteer use: `name`, `val
 - Sending a session's requests one after another is the most reliable. Cookies of simultaneous requests are merged; when both change the same cookie, the last one wins.
 - A session does not pass captchas or bot checks and does not fill in forms by itself. Use the service only with sites and accounts you are allowed to use.
 
+## Browser actions and scripts
+
+Add an `actions` list to a `render: true` request: once the page is open the actions run in a real browser in the order given, and the page's final HTML, each action's result and the cookies come back. Together with session you can sign in once with actions and continue with cheap plain requests. A request with actions costs 0.02 AZN. For long scenarios use `async: true` (timeout up to 120 seconds).
+
+```json
+{
+  "url": "https://example.com/login",
+  "render": true,
+  "session": "my-shop",
+  "async": true,
+  "timeout": 90,
+  "actions": [
+    { "type": "fill", "selector": "input[name=email]", "value": "me@example.com" },
+    { "type": "fill", "selector": "input[type=password]", "value": "********" },
+    { "type": "click", "selector": "button[type=submit]" },
+    { "type": "wait_for", "selector": ".dashboard" },
+    { "type": "scroll", "to": "bottom" },
+    { "type": "evaluate", "script": "return [...document.querySelectorAll('.price')].map(e => e.textContent.trim())" },
+    { "type": "screenshot" }
+  ]
+}
+```
+
+### Action types
+
+| Type | Fields | Description |
+|---|---|---|
+| `click` | `selector`, `click_count` | Clicks the element (click_count: 2 for a double click). |
+| `fill` | `selector`, `value` | Clears the field and writes the text at once. |
+| `type` | `selector`, `value`, `delay` | Types the text key by key (delay is ms between keys), for fields that react to the keyboard such as search suggestions. |
+| `press` | `key`, `selector` | Presses a key: Enter, Tab, Escape, ArrowDown, Control+A and so on; on the element when selector is given. |
+| `select` | `selector`, `value` | Picks a value in a drop-down list. |
+| `check` | `selector`, `checked` | Ticks a checkbox or radio button (checked: false unticks it). |
+| `hover` | `selector` | Moves the mouse over the element (for drop-down menus). |
+| `wait` | `ms` | Waits the given milliseconds (up to 30 000). |
+| `wait_for` | `selector` \| `url` \| `state` | Waits until an element appears (state: visible, hidden, attached, detached), the URL changes (url, * allowed) or the page loads (state: load, networkidle). |
+| `scroll` | `to` \| `y` \| `selector` | Scrolls to the bottom or top (to: bottom | top), by pixels (y) or to an element (selector); for endlessly loading lists. |
+| `goto` | `url`, `wait_until` | Opens another address in the same browser; the cookies stay. |
+| `evaluate` | `script` | Runs JavaScript inside the page; the value returned with return (JSON) comes back in value. await may be used. |
+| `screenshot` | `full_page` | Returns a JPEG screenshot of the visible part (full_page: true for the whole page) as base64; at most 3 per request. |
+
+Every action may take optional: true (carry on after an error) and timeout (ms). Selectors are CSS; text selectors such as text=Sign in work too. All actions must fit in the request's timeout.
+
+In the answer:
+
+```json
+{
+  "data": {
+    "status": 200,
+    "final_url": "https://example.com/dashboard",
+    "body": "<html>...</html>",
+    "actions_ok": true,
+    "actions": [
+      { "index": 0, "type": "fill", "ok": true, "tookMs": 85 },
+      { "index": 5, "type": "evaluate", "ok": true, "value": ["19 900 ₼", "24 500 ₼"], "tookMs": 3 },
+      { "index": 6, "type": "screenshot", "ok": true, "image": "/9j/4AAQSkZJRg...", "contentType": "image/jpeg", "tookMs": 140 }
+    ]
+  }
+}
+```
+
+- When an action fails (element not found, time ran out) the remaining actions are skipped, actions_ok is false, and the page's HTML at that moment and the failed action's error come back. The request is still charged, because the browser ran.
+- The script runs only inside the opened page, like ordinary browser JavaScript: document, window, fetch and localStorage are available, there is no access to the server or files. The returned value may be up to 1 MB.
+- Actions do not pass captchas or bot checks (reCAPTCHA, Turnstile and the like). Mass account registration, sending spam, bypassing captchas or protections and signing in to accounts you are not allowed to use are forbidden; such use gets access blocked.
+
 ## Limits
 
 | Limit | Value |
@@ -254,12 +322,14 @@ The cookie format is the one browsers and Playwright/Puppeteer use: `name`, `val
 | How long an async answer is kept | 24 h |
 | Sessions kept | 100 |
 | An unused session is removed after | 7 days |
+| Browser actions per request | 50 |
+| Longest wait of an async request with actions | 120 s |
 
 ## Prices
 
 A request is charged when the target answers, whatever the status code (404, 500 and so on). Nothing is charged when the target cannot be reached or the service is temporarily unavailable. A request is charged only once.
 
-Current prices are shown in the [Appon panel](https://appon.az/panel/http-requests). There are three tiers: plain request, residential IP and browser rendering.
+Current prices are shown in the [Appon panel](https://appon.az/panel/http-requests). There are four tiers: plain request, residential IP, browser rendering and rendering with browser actions.
 
 ### Error codes
 
