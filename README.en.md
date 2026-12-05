@@ -241,7 +241,6 @@ The cookie format is the one browsers and Playwright/Puppeteer use: `name`, `val
 
 - Sessions are free; requests are charged at the usual price.
 - Sending a session's requests one after another is the most reliable. Cookies of simultaneous requests are merged; when both change the same cookie, the last one wins.
-- A session does not pass captchas or bot checks and does not fill in forms by itself. Use the service only with sites and accounts you are allowed to use.
 
 ## Browser actions and scripts
 
@@ -306,7 +305,6 @@ In the answer:
 
 - When an action fails (element not found, time ran out) the remaining actions are skipped, actions_ok is false, and the page's HTML at that moment and the failed action's error come back. The request is still charged, because the browser ran.
 - The script runs only inside the opened page, like ordinary browser JavaScript: document, window, fetch and localStorage are available, there is no access to the server or files. The returned value may be up to 1 MB.
-- Actions do not pass captchas or bot checks (reCAPTCHA, Turnstile and the like). Mass account registration, sending spam, bypassing captchas or protections and signing in to accounts you are not allowed to use are forbidden; such use gets access blocked.
 
 ## Limits
 

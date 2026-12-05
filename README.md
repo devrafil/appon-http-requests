@@ -241,7 +241,6 @@ Cookie formatı brauzerlərin və Playwright/Puppeteer-in formatıdır: `name`, 
 
 - Sessiyalar pulsuzdur, sorğular adi qiymətlə hesablanır.
 - Bir sessiyada sorğuları ardıcıl göndərmək ən etibarlısıdır. Eyni anda göndərilən sorğuların cookie-ləri birləşdirilir; eyni cookie hər ikisində dəyişsə, sonuncu qalır.
-- Sessiya captcha və ya bot yoxlamalarını özü keçmir və formaları özü doldurmur. Xidmətdən yalnız istifadəsinə icazəniz olan saytlar və hesablarla işləyin.
 
 ## Brauzer addımları və skript
 
@@ -306,7 +305,6 @@ Cavabda:
 
 - Addım alınmasa (element tapılmadı, vaxt bitdi) qalan addımlar icra olunmur, actions_ok false olur, səhifənin həmin andakı HTML-i və uğursuz addımın error mətni qaytarılır. Sorğu yenə də ödənişlidir, çünki brauzer işləyib.
 - Skript yalnız açılan səhifənin içində, adi brauzer JavaScript-i kimi işləyir: document, window, fetch və localStorage əlçatandır, serverə və fayllara çıxış yoxdur. Qaytarılan dəyər 1 MB-a qədər ola bilər.
-- Addımlar captcha və bot yoxlamalarını (reCAPTCHA, Turnstile və s.) keçmir. Kütləvi hesab qeydiyyatı, spam göndərişi, captcha və ya qorumaları aşmaq, icazəniz olmayan hesablara giriş qadağandır; belə istifadə aşkar edilərsə giriş bloklanır.
 
 ## Məhdudiyyətlər
 
