@@ -18,7 +18,7 @@ In the “HTTP requests” page of the panel you can try requests live, without 
 
 ## API docs
 
-Send an HTTP POST request with the endpoint, headers and JSON body shown below. The request runs synchronously: the answer comes back once the target has replied.
+Send an HTTP POST request with the endpoint, headers and JSON body shown below. By default the request runs synchronously: the answer comes back once the target has replied. If you send many requests use [async mode](#async-mode): 200 requests are accepted at once.
 
 ```http
 POST https://appon.az/api/http-requests
@@ -132,7 +132,7 @@ data is the answer of the target: status code, headers and body. A response that
 
 ## Async mode
 
-For long requests add "async": true. The answer returns at once with a request_id. Optionally give a "webhook_url": the result is POSTed to it. Otherwise collect the result from the status endpoint below.
+For long requests and many parallel requests add "async": true. In sync mode 5 requests can run at once; in async mode 200 requests are accepted into the queue and worked in parallel. The answer returns at once with a request_id. Optionally give a "webhook_url": the result is POSTed to it. Otherwise collect the result from the status endpoint below.
 
 ```json
 {
@@ -191,7 +191,8 @@ When webhook_url is given the result is POSTed to it when the request ends. The 
 | Largest request body | 1 MB |
 | Largest response body kept | 2 MB |
 | Requests per minute | 120 |
-| Requests running at once | 5 |
+| Sync requests running at once | 5 |
+| Async requests queued or running at once | 200 |
 | How long an async answer is kept | 24 h |
 
 ## Prices
@@ -209,7 +210,7 @@ Current prices are shown in the [Appon panel](https://appon.az/panel/http-reques
 | `402` | Not enough balance (the price of requests in progress counts too). |
 | `404` | No such request at the status address, or it is not yours. |
 | `422` | A parameter is wrong: the address is not public, timeout is over the limit, the method is wrong and so on. The answer names the field. |
-| `429` | The per-minute limit is exceeded or too many requests run at once. See the Retry-After header. |
+| `429` | The per-minute limit is exceeded or too many requests run at once (5 sync, 200 async). See the Retry-After header. |
 | `502` | The target could not be reached. Nothing is charged. |
 | `503` | The service is temporarily unavailable. Try again shortly. Nothing is charged. |
 | `504` | The request was stopped because it timed out. Nothing is charged. |
@@ -218,7 +219,8 @@ Current prices are shown in the [Appon panel](https://appon.az/panel/http-reques
 
 - Try the plain mode first; add residential when the site answers with an empty or blocked page and render when the content is loaded by JavaScript.
 - Use async mode for long or slow sites: it does not block and waits up to 60 seconds.
-- When you send many requests mind the limit of requests running at once (5); on a 429 pause briefly and retry.
+- When you send many requests use async mode: 5 sync requests or 200 async requests are accepted at once. On a 429 wait for Retry-After and retry.
+- Instead of polling the status endpoint very often, give a webhook_url or poll every 1-2 seconds.
 - The headers and body of your request are not kept: they are deleted as soon as the request ran. The history shows only host, status, price and time.
 
 ## Examples

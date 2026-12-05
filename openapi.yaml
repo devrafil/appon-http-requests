@@ -40,7 +40,7 @@ paths:
         "422":
           description: Invalid parameter
         "429":
-          description: Rate limit or too many requests in progress (see Retry-After)
+          description: Rate limit (120 per minute) or too many requests in progress, 5 sync or 200 async (see Retry-After)
         "502":
           description: The target could not be reached (not charged)
         "503":

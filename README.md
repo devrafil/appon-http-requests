@@ -18,7 +18,7 @@ Panelin “HTTP sorğuları” səhifəsində sorğuları kod yazmadan canlı yo
 
 ## API sənədləri
 
-Aşağıdakı endpoint, başlıqlar və JSON gövdə ilə HTTP POST sorğusu göndərin. Sorğu sinxron işləyir: cavab hədəf cavab verəndən sonra qaytarılır.
+Aşağıdakı endpoint, başlıqlar və JSON gövdə ilə HTTP POST sorğusu göndərin. Standart olaraq sorğu sinxron işləyir: cavab hədəf cavab verəndən sonra qaytarılır. Çoxlu sorğu göndərirsinizsə [async rejimdən](#async-rejim) istifadə edin: eyni anda 200 sorğu qəbul olunur.
 
 ```http
 POST https://appon.az/api/http-requests
@@ -132,7 +132,7 @@ data hədəfin cavabıdır: status kodu, başlıqlar və body. Mətn olmayan cav
 
 ## Async rejim
 
-Uzun sorğular üçün sorğuya "async": true əlavə edin. Cavab dərhal request_id ilə qayıdır. İstəsəniz "webhook_url" verin: nəticə bu ünvana POST olunacaq. Yoxsa nəticəni aşağıdakı status ünvanından alın.
+Uzun sorğular və çoxlu paralel sorğu üçün sorğuya "async": true əlavə edin. Sinxron rejimdə eyni anda 5 sorğu icra oluna bilər, async rejimdə isə 200 sorğu növbəyə qəbul olunur və paralel işlənir. Cavab dərhal request_id ilə qayıdır. İstəsəniz "webhook_url" verin: nəticə bu ünvana POST olunacaq. Yoxsa nəticəni aşağıdakı status ünvanından alın.
 
 ```json
 {
@@ -191,7 +191,8 @@ webhook_url verilibsə, sorğu bitəndə nəticə həmin ünvana POST olunur. G�
 | Sorğu gövdəsinin maksimum ölçüsü | 1 MB |
 | Saxlanan cavab gövdəsinin maksimum ölçüsü | 2 MB |
 | Dəqiqədə sorğu sayı | 120 |
-| Eyni anda icra olunan sorğu sayı | 5 |
+| Eyni anda icra olunan sinxron sorğu sayı | 5 |
+| Eyni anda növbədə və icrada olan async sorğu sayı | 200 |
 | Async cavabın saxlanma müddəti | 24 h |
 
 ## Qiymətlər
@@ -209,7 +210,7 @@ Cari qiymətlər [Appon panelində](https://appon.az/panel/http-requests) göst�
 | `402` | Balans kifayət deyil (icrada olan sorğuların qiyməti də nəzərə alınır). |
 | `404` | Status ünvanında belə sorğu yoxdur və ya o sizə aid deyil. |
 | `422` | Parametr yanlışdır: ünvan ictimai deyil, timeout limitdən böyükdür, metod yanlışdır və s. Cavabda hansı sahənin səhv olduğu yazılır. |
-| `429` | Dəqiqəlik limit aşılıb və ya eyni anda çox sorğu icra olunur. Retry-After başlığına baxın. |
+| `429` | Dəqiqəlik limit aşılıb və ya eyni anda çox sorğu icra olunur (sinxron 5, async 200). Retry-After başlığına baxın. |
 | `502` | Hədəf ünvana qoşulmaq alınmadı. Pul tutulmur. |
 | `503` | Xidmət müvəqqəti əlçatan deyil. Bir az sonra yenidən cəhd edin. Pul tutulmur. |
 | `504` | Sorğu vaxt aşımına görə dayandırıldı. Pul tutulmur. |
@@ -218,7 +219,8 @@ Cari qiymətlər [Appon panelində](https://appon.az/panel/http-requests) göst�
 
 - Əvvəlcə adi rejimi yoxlayın; sayt boş və ya bloklanmış cavab verirsə residential, məzmun JavaScript ilə yüklənirsə render əlavə edin.
 - Uzun və ya yavaş saytlar üçün async rejimdən istifadə edin: sorğu bloklamır və 60 saniyəyə qədər gözləyir.
-- Çoxlu sorğu göndərəndə eyni anda icra olunan limitə (5) diqqət edin; 429 alsanız qısa fasilə verib təkrar edin.
+- Çoxlu sorğu göndərəndə async rejimdən istifadə edin: sinxron rejimdə eyni anda 5, async rejimdə 200 sorğu qəbul olunur. 429 alsanız Retry-After qədər gözləyib təkrar edin.
+- Async nəticəni tez-tez yoxlamaq əvəzinə webhook_url verin və ya status ünvanını 1-2 saniyədən bir sorğulayın.
 - Sorğunun başlıq və gövdəsi bizdə saxlanmır: sorğu icra olunan kimi silinir. Tarixçədə yalnız host, status, qiymət və vaxt görünür.
 
 ## Nümunələr
